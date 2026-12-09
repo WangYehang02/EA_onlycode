@@ -1,0 +1,10 @@
+"""239 observable candidate features; no phase-target argument or ID-valued feature."""
+import numpy as np
+AUX_NAMES=('H_candidate_mass','selected_candidate_mass','selected_parent_mass','selected_mass_minus_parent','exact_parent','delta_to_parent_over_duration','abs_delta_to_parent_over_duration','parent_present','delta_to_other_phase_parent_over_duration','chronology_to_other_phase_parent','selected_other_phase_parent_mass','other_phase_parent_present')
+def build(raw179,hidden48,a,duration):
+    time=a['coarse_times'];parent=a['parent_B'];valid=a['candidate_valid']&np.isfinite(time);mass=(a['child_quality'] if bool(a['child_active']) else a['H_quality'])[:,:,:19].astype(np.float32);distance=np.where(valid&np.isfinite(parent[:,:,None]),abs(time-parent[:,:,None]),np.inf);index=distance.argmin(-1);assert np.all((distance.min(-1)<=1e-4)|~np.isfinite(parent))
+    pm=np.take_along_axis(mass,index[:,:,None],2)[:,:,0];pm=np.where(np.isfinite(parent),pm,0.);other=parent[:,::-1];other_mass=pm[:,::-1];delta=np.nan_to_num((time-parent[:,:,None])/duration[:,None,None],nan=0.,posinf=0.,neginf=0.);dt_other=np.nan_to_num((time-other[:,:,None])/duration[:,None,None],nan=0.,posinf=0.,neginf=0.);present=np.broadcast_to(np.isfinite(parent)[:,:,None],time.shape);opresent=np.broadcast_to(np.isfinite(other)[:,:,None],time.shape);phase=np.arange(2)[None,:,None];chronology=np.where(phase==0,time<other[:,:,None],time>other[:,:,None])&opresent
+    aux=np.stack((a['H_quality'][:,:,:19],mass,np.broadcast_to(pm[:,:,None],time.shape),mass-pm[:,:,None],valid&np.isfinite(parent[:,:,None])&(distance<=1e-4),np.clip(delta,-1,1),np.clip(abs(delta),0,1),present,np.clip(dt_other,-1,1),chronology,np.broadcast_to(other_mass[:,:,None],time.shape),opresent),-1)
+    full=np.concatenate((np.asarray(raw179).reshape(time.shape+(179,)),hidden48,aux),-1);assert full.shape==time.shape+(239,);full[~valid]=0.;assert np.isfinite(full).all()
+    # Freeze this quantization in preparation and future inference.
+    return full.astype(np.float16)
